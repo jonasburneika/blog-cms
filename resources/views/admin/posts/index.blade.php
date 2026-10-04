@@ -94,7 +94,7 @@
                                 @endif
                             </td>
                             <td class="px-6 py-4 text-stone-600 dark:text-stone-400">
-                                {{ $post->user->name ?? 'Unknown' }}
+                                {{ $post->author->name ?? 'Unknown' }}
                             </td>
                             <td class="px-6 py-4 text-center">
                                 @if($post->status === \BlogCms\Models\BlogPost::STATUS_PUBLISHED)

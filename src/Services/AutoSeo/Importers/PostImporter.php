@@ -117,7 +117,7 @@ class PostImporter
                     $post->reviewed_by = $this->resolveReviewerUserId($primary['reviewed_by_author_id'] ?? null);
                     $post->status = $this->mapStatus($primary['status'] ?? null);
                     $post->published_at = $primary['published_at'] ?? $primary['publish_date'] ?? null;
-                    $post->locale = $primary['locale'] ?? $default;
+                    $post->locale = $this->effectiveLocale($primary, $variants, $default, $enabledLocales);
 
                     // Translatable fields, one locale per variant; drop
                     // translations for locales removed upstream.
@@ -251,12 +251,16 @@ class PostImporter
     protected function applyVariants(BlogPost $post, array $variants, array $enabledLocales, callable $log): void
     {
         $previous = app()->getLocale();
+        $default = LocaleManager::default();
 
         try {
             foreach ($variants as $variant) {
-                $locale = (string) ($variant['locale'] ?? LocaleManager::default());
+                $declared = (string) ($variant['locale'] ?? $default);
+                $locale = $this->effectiveLocale($variant, $variants, $default, $enabledLocales);
 
-                if (! in_array($locale, $enabledLocales, true)) {
+                if ($locale !== $declared) {
+                    $log("Post #".($variant['id'] ?? '')." variant locale \"{$declared}\" is not enabled — imported under \"{$locale}\"");
+                } elseif (! in_array($locale, $enabledLocales, true)) {
                     $log("Post #".($variant['id'] ?? '')." variant locale \"{$locale}\" is not enabled — imported anyway");
                 }
 
@@ -290,8 +294,10 @@ class PostImporter
      */
     protected function forgetRemovedLocales(BlogPost $post, array $variants, string $default): void
     {
+        $enabledLocales = LocaleManager::all();
+
         $kept = array_map(
-            static fn (array $variant) => (string) ($variant['locale'] ?? $default),
+            fn (array $variant) => $this->effectiveLocale($variant, $variants, $default, $enabledLocales),
             $variants,
         );
 
@@ -302,6 +308,33 @@ class PostImporter
                 }
             }
         }
+    }
+
+    /**
+     * The locale a variant's translations are stored under. A variant whose
+     * declared locale is not enabled locally falls back to the default locale —
+     * but only when no other variant in its group already occupies the default
+     * slot (a real translation must never overwrite the default-locale content).
+     *
+     * @param  array<string,mixed>  $variant
+     * @param  array<int,array<string,mixed>>  $variants
+     * @param  array<int,string>  $enabledLocales
+     */
+    protected function effectiveLocale(array $variant, array $variants, string $default, array $enabledLocales): string
+    {
+        $locale = (string) ($variant['locale'] ?? $default);
+
+        if ($locale === $default || in_array($locale, $enabledLocales, true)) {
+            return $locale;
+        }
+
+        foreach ($variants as $other) {
+            if ($other !== $variant && (string) ($other['locale'] ?? $default) === $default) {
+                return $locale;
+            }
+        }
+
+        return $default;
     }
 
     protected function applyHowToHeader(BlogPost $post, ?array $howto, string $default): void
@@ -367,9 +400,12 @@ class PostImporter
         $post->faqs()->delete();
         $post->howToSteps()->delete();
 
-        // keywords[] → topics
+        // keywords[] → topics; entries are plain strings or {keyword, language} objects
         $sort = 0;
         foreach ((array) ($primary['keywords'] ?? []) as $keyword) {
+            if (is_array($keyword)) {
+                $keyword = $keyword['keyword'] ?? '';
+            }
             $keyword = trim((string) $keyword);
             if ($keyword === '') {
                 continue;
@@ -458,6 +494,11 @@ class PostImporter
             if (is_array($node) && isset($node['@type']) && $node['@type'] === 'Question') {
                 $entities[] = $node;
             }
+        }
+
+        // A plain list of {question, answer} rows (non-JSON-LD payloads).
+        if ($entities === [] && array_is_list($schema)) {
+            $entities = $schema;
         }
 
         $faqs = [];
