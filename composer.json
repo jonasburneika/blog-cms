@@ -3,7 +3,13 @@
     "description": "Reusable, headless-ish blog CMS core for Laravel: models, admin management, schema.org structured data, media optimization, DB-backed translations, guest blogging, multi-author, cache & tracking settings. No frontend theme, no calculators.",
     "type": "library",
     "license": "proprietary",
-    "keywords": ["laravel", "blog", "cms", "seo", "schema.org"],
+    "keywords": [
+        "laravel",
+        "blog",
+        "cms",
+        "seo",
+        "schema.org"
+    ],
     "require": {
         "php": "^8.2",
         "illuminate/contracts": "^12.0",
@@ -22,10 +28,22 @@
         "laravel/mcp": "^1.0",
         "laravel/passport": "^13.0"
     },
+    "require-dev": {
+        "orchestra/testbench": "^10.0",
+        "phpunit/phpunit": "^11.0"
+    },
     "autoload": {
         "psr-4": {
             "BlogCms\\": "src/"
         }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "BlogCms\\Tests\\": "tests/"
+        }
+    },
+    "scripts": {
+        "test": "phpunit"
     },
     "extra": {
         "laravel": {
