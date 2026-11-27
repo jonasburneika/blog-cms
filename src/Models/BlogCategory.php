@@ -3,8 +3,10 @@
 namespace BlogCms\Models;
 
 use BlogCms\Models\Concerns\HasCanonicalPage;
+use BlogCms\Models\Concerns\HasCoverImage;
 use BlogCms\Models\Concerns\HasTranslatableSlug;
 use BlogCms\Support\BlogModels;
+use BlogCms\Support\MediaConversions;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
@@ -18,7 +20,7 @@ use Spatie\Translatable\HasTranslations;
 
 class BlogCategory extends Model implements HasMedia
 {
-    use HasCanonicalPage, HasTranslatableSlug, HasTranslations, InteractsWithMedia, SoftDeletes;
+    use HasCanonicalPage, HasCoverImage, HasTranslatableSlug, HasTranslations, InteractsWithMedia, SoftDeletes;
 
     /** Fields stored per-locale as JSON via spatie/laravel-translatable. */
     public array $translatable = [
@@ -120,13 +122,17 @@ class BlogCategory extends Model implements HasMedia
 
     public function registerMediaConversions(?Media $media = null): void
     {
-        $this->addMediaConversion('thumb')
-            ->width(400)
-            ->height(300)
-            ->sharpen(10);
+        [$thumbW, $thumbH] = MediaConversions::size('thumb', 400, 300);
+        [$previewW, $previewH] = MediaConversions::size('preview', 800, 600);
 
-        $this->addMediaConversion('preview')
-            ->width(800)
-            ->height(600);
+        // Synchronous by default (see MediaConversions).
+        MediaConversions::apply($this->addMediaConversion('thumb')
+            ->width($thumbW)
+            ->height($thumbH)
+            ->sharpen(10));
+
+        MediaConversions::apply($this->addMediaConversion('preview')
+            ->width($previewW)
+            ->height($previewH));
     }
 }

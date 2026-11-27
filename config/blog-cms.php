@@ -196,6 +196,15 @@ return [
             'preview' => ['width' => 800, 'height' => 600],
         ],
 
+        // Cover/avatar conversions run synchronously (nonQueued) by default: a
+        // queued conversion with no queue worker is never generated and its URL
+        // 404s. Set true to queue them (needs a running queue worker).
+        'queue_conversions' => (bool) env('BLOG_CMS_QUEUE_CONVERSIONS', false),
+
+        // Width descriptor used for the original in HasCoverImage::coverSrcset()
+        // when the file's real width can't be read (e.g. remote disks).
+        'cover_fallback_width' => 1600,
+
         // On save, inline <img> in post content are pulled into MediaLibrary
         // (this collection) and their src rewritten to the stored URL. Set to
         // false to leave content images untouched.

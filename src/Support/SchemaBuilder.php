@@ -273,8 +273,8 @@ class SchemaBuilder
      */
     public static function coverUrl(BlogPost $post): ?string
     {
-        return $post->getFirstMediaUrl('cover_desktop', 'preview')
-            ?: $post->getFirstMediaUrl('cover_desktop')
+        // coverUrl() skips a preview conversion that was never generated.
+        return $post->coverUrl('preview')
             ?: $post->featured_image
             ?: null;
     }

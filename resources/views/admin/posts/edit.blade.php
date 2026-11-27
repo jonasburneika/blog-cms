@@ -233,8 +233,8 @@
 
                         {{-- Cover Images --}}
                         <div class="lg:col-span-2" x-data="{
-                            desktopPreview: '{{ $post->getFirstMediaUrl('cover_desktop', 'preview') }}' || null,
-                            mobilePreview: '{{ $post->getFirstMediaUrl('cover_mobile', 'preview') }}' || null
+                            desktopPreview: '{{ $post->coverUrl('preview', 'cover_desktop') }}' || null,
+                            mobilePreview: '{{ $post->coverUrl('preview', 'cover_mobile') }}' || null
                         }">
                             <h3 class="text-sm font-semibold text-stone-700 dark:text-stone-300 mb-3">Cover Images</h3>
                             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">

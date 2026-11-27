@@ -82,7 +82,7 @@
                 <div>
                     <p class="text-xs text-stone-400 dark:text-stone-500 mb-2">Desktop</p>
                     @if($category->getFirstMediaUrl('cover_desktop'))
-                        <img src="{{ $category->getFirstMediaUrl('cover_desktop', 'preview') }}" alt="Desktop cover" class="w-full h-40 object-cover rounded-lg border border-warm-200 dark:border-neutral-700">
+                        <img src="{{ $category->coverUrl('preview', 'cover_desktop') }}" alt="Desktop cover" class="w-full h-40 object-cover rounded-lg border border-warm-200 dark:border-neutral-700">
                     @else
                         <div class="w-full h-40 rounded-lg border-2 border-dashed border-warm-300 dark:border-neutral-600 flex items-center justify-center">
                             <span class="text-xs text-stone-400 dark:text-stone-500">No image</span>
@@ -92,7 +92,7 @@
                 <div>
                     <p class="text-xs text-stone-400 dark:text-stone-500 mb-2">Mobile</p>
                     @if($category->getFirstMediaUrl('cover_mobile'))
-                        <img src="{{ $category->getFirstMediaUrl('cover_mobile', 'preview') }}" alt="Mobile cover" class="w-full h-40 object-cover rounded-lg border border-warm-200 dark:border-neutral-700">
+                        <img src="{{ $category->coverUrl('preview', 'cover_mobile') }}" alt="Mobile cover" class="w-full h-40 object-cover rounded-lg border border-warm-200 dark:border-neutral-700">
                     @else
                         <div class="w-full h-40 rounded-lg border-2 border-dashed border-warm-300 dark:border-neutral-600 flex items-center justify-center">
                             <span class="text-xs text-stone-400 dark:text-stone-500">No image</span>

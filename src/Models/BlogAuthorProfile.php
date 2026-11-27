@@ -73,7 +73,15 @@ class BlogAuthorProfile extends Model implements HasMedia
 
     public function avatarUrl(string $conversion = ''): ?string
     {
-        return $this->getFirstMediaUrl('avatar', $conversion) ?: null;
+        $media = $this->getFirstMedia('avatar');
+        if (! $media) {
+            return null;
+        }
+
+        // Fall back to the original when the conversion file wasn't generated.
+        $useConversion = $conversion !== '' && $media->hasGeneratedConversion($conversion);
+
+        return $media->getUrl($useConversion ? $conversion : '') ?: null;
     }
 
     /** @return array<int, array{label:string,url:string}> */
@@ -133,6 +141,8 @@ class BlogAuthorProfile extends Model implements HasMedia
 
     public function registerMediaConversions(?Media $media = null): void
     {
-        $this->addMediaConversion('thumb')->width(160)->height(160)->sharpen(10);
+        \BlogCms\Support\MediaConversions::apply(
+            $this->addMediaConversion('thumb')->width(160)->height(160)->sharpen(10)
+        );
     }
 }

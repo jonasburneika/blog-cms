@@ -3,9 +3,11 @@
 namespace BlogCms\Models;
 
 use BlogCms\Models\Concerns\HasCanonicalPage;
+use BlogCms\Models\Concerns\HasCoverImage;
 use BlogCms\Models\Concerns\HasTableOfContents;
 use BlogCms\Models\Concerns\HasTranslatableSlug;
 use BlogCms\Support\BlogModels;
+use BlogCms\Support\MediaConversions;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -19,7 +21,7 @@ use Spatie\Translatable\HasTranslations;
 
 class BlogPost extends Model implements HasMedia
 {
-    use HasCanonicalPage, HasTableOfContents, HasTranslatableSlug, HasTranslations, InteractsWithMedia, SoftDeletes;
+    use HasCanonicalPage, HasCoverImage, HasTableOfContents, HasTranslatableSlug, HasTranslations, InteractsWithMedia, SoftDeletes;
 
     /** Fields stored per-locale as JSON via spatie/laravel-translatable. */
     public array $translatable = [
@@ -174,16 +176,21 @@ class BlogPost extends Model implements HasMedia
         // thumb/preview are only for cover + gallery imagery — NOT content images
         // (which use the width buckets below), so we don't generate unused files
         // for every content image and its WebP/AVIF variants.
-        $this->addMediaConversion('thumb')
-            ->width(400)
-            ->height(300)
-            ->sharpen(10)
-            ->performOnCollections('cover_desktop', 'cover_mobile', 'gallery');
+        [$thumbW, $thumbH] = MediaConversions::size('thumb', 400, 300);
+        [$previewW, $previewH] = MediaConversions::size('preview', 800, 600);
 
-        $this->addMediaConversion('preview')
-            ->width(800)
-            ->height(600)
-            ->performOnCollections('cover_desktop', 'cover_mobile', 'gallery');
+        // Synchronous by default (see MediaConversions): queued conversions with
+        // no queue worker leave the cover pointing at a missing file.
+        MediaConversions::apply($this->addMediaConversion('thumb')
+            ->width($thumbW)
+            ->height($thumbH)
+            ->sharpen(10)
+            ->performOnCollections('cover_desktop', 'cover_mobile', 'gallery'));
+
+        MediaConversions::apply($this->addMediaConversion('preview')
+            ->width($previewW)
+            ->height($previewH)
+            ->performOnCollections('cover_desktop', 'cover_mobile', 'gallery'));
 
         // Responsive srcset buckets for inline content images. Width-only, so the
         // natural aspect ratio is preserved; generated synchronously (nonQueued)
