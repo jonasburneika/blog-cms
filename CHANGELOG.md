@@ -4,11 +4,13 @@ All notable changes to `burneika/blog-cms`. Versions follow semver.
 
 ## [Unreleased]
 
-## [1.20.0] (not tagged yet)
+## [1.20.0]
 
 Upgrade notes: `blog.url_prefix` (v1.19.0) and `admin.path` (v1.18.0) keep their defaults (`''` / `admin`), so existing URLs don't change. The morph map is opt-in.
 
 ### Added
+- MCP server (Claude connector) with Passport sign-in, `blog-cms:mcp-install`, media upload, full post API fields (ab09f65).
+- Post content cleanup on save (`PostContentSanitizer`) and `blog-cms:clean-content` (ab09f65).
 - `HasCoverImage` concern on `BlogPost` and `BlogCategory`: `coverUrl($conversion, $collection)` falls back to the original when a conversion wasn't generated, and `coverSrcset($collection)` builds a srcset from the generated conversions plus the original.
 - Optional morph map (`blog-cms.morph_map.enabled`, env `BLOG_CMS_MORPH_MAP`). The aliases are `blog_post`, `blog_category`, `blog_page` and `blog_author_profile`. The `blog-cms:morph-map {--dry-run} {--revert} {--force}` command rewrites stored `*_type` values in media and `blog_autoseo_map` from package, configured and legacy (`morph_map.legacy`) class names.
 - `BlogCms\Support\BlogModels`: one place to resolve `config('blog-cms.models.*')`, with the new optional key `models.author_profile`.
