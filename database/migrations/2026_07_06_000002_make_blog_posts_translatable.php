@@ -8,7 +8,10 @@ use Illuminate\Support\Facades\Schema;
 /**
  * Converts blog_posts content columns to spatie/laravel-translatable JSON.
  * Existing scalar values are wrapped under each row's source `locale` (kept as
- * an informational column). Idempotent per column.
+ * an informational column) when that locale is one of config('blog-cms.locales'),
+ * otherwise under config('blog-cms.default_locale') — so a row carrying the
+ * column's default ('lt' on old installs) never lands in a locale the site
+ * doesn't serve. Idempotent per column.
  */
 return new class extends Migration
 {
@@ -28,12 +31,13 @@ return new class extends Migration
 
     public function up(): void
     {
-        $default = config('blog-cms.default_locale', 'en');
+        $default = (string) config('blog-cms.default_locale', 'en');
+        $enabled = array_merge([$default], (array) config('blog-cms.locales', [$default]));
 
         // 1. Wrap scalars into {locale: value} JSON while columns are still text.
-        DB::table('blog_posts')->orderBy('id')->chunkById(500, function ($rows) use ($default) {
+        DB::table('blog_posts')->orderBy('id')->chunkById(500, function ($rows) use ($default, $enabled) {
             foreach ($rows as $row) {
-                $locale = $row->locale ?: $default;
+                $locale = in_array($row->locale, $enabled, true) ? $row->locale : $default;
                 $update = [];
                 foreach ($this->columns as $col) {
                     $val = $row->{$col};

@@ -18,7 +18,7 @@ return new class extends Migration
             $table->longText('content')->nullable();
             $table->string('featured_image')->nullable();
             $table->tinyInteger('status')->default(0);
-            $table->string('locale', 10)->default('lt');
+            $table->string('locale', 10)->default(config('blog-cms.default_locale', 'en'));
             $table->boolean('is_featured')->default(false);
             $table->integer('views_count')->default(0);
             $table->timestamp('published_at')->nullable();
