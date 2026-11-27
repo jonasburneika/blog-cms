@@ -198,6 +198,13 @@ old-path→entity and fully automatic. A category rename also records the old UR
 Targets resolve live, so a slug that moves A→B→C redirects straight to C (no chains); loops and
 live-page shadowing are guarded. Run `php artisan migrate`.
 
+### Slug stability
+
+`HasTranslatableSlug` generates a locale's slug **once**, on create or the first time that locale
+gets a title, and never regenerates it. Editing a title keeps the URL. An update that blanks the
+slug (`slug: null` from the API or a form) gets the stored slug back. Only an explicit, non-empty
+new slug changes the URL, and the old URL is then recorded for a 301 as described above.
+
 ## Authors
 
 Author profiles live in the package (`blog_author_profiles`) so the app's `users` table is
@@ -260,7 +267,10 @@ Two mechanisms:
 
 - **Structured images (MediaLibrary):** covers (`cover_desktop`/`cover_mobile`), post `gallery`,
   category covers, and author `avatar` are Spatie MediaLibrary collections with `thumb`/`preview`
-  conversions. Read via `$post->getFirstMediaUrl('cover_desktop', 'preview')`.
+  conversions. Read via `$post->coverUrl('preview')` / `$category->coverUrl('preview', 'cover_mobile')`
+  and `$post->coverSrcset()` (the `HasCoverImage` concern, see below) rather than
+  `getFirstMediaUrl($collection, $conversion)`, which returns a conversion URL even when that file
+  was never generated.
 - **Inline content images (auto-ingested):** when a post is saved, `ContentImageIngestor` (via a
   `saved` observer) pulls every `<img>` in the body into the post's **`content`** MediaLibrary
   collection — downloading remote URLs and decoding base64 data-URIs — and rewrites each `src` to
@@ -331,6 +341,18 @@ Two mechanisms:
   asynchronously — a "pending" result re-queues with a delay up to `max_poll_attempts`. **Requires a
   running queue worker**, and content media must be **publicly reachable** by ShortPixel's servers.
   Best-effort: every failure is logged and never disrupts saving.
+
+### Cover images & conversions
+
+- `thumb`/`preview` (sizes from `blog-cms.media.conversions`) and the author `thumb` are generated
+  **synchronously** (`nonQueued()`), so a host without a queue worker never serves 404 conversions.
+  Set `blog-cms.media.queue_conversions` (env `BLOG_CMS_QUEUE_CONVERSIONS`) to `true` to queue them.
+- `BlogCms\Models\Concerns\HasCoverImage` (used by `BlogPost` and `BlogCategory`):
+  - `coverUrl(?string $conversion = null, string $collection = 'cover_desktop'): string` returns the
+    conversion URL only if it was generated, otherwise the original, and `''` when there is no cover.
+  - `coverSrcset(string $collection = 'cover_desktop'): string` returns generated conversions plus
+    the original with `w` descriptors. The original's width is read from the file and cached
+    (fallback `blog-cms.media.cover_fallback_width`).
 
 ## Search
 
@@ -648,14 +670,112 @@ to leave in the template before you've created the content. Style the emitted cl
 Core is deliberately not 100% turnkey — a few things are the app's job by design:
 
 - **Auth scaffolding** — the admin routes use the `auth` middleware, but login/registration views, the auth guard, and the `User` model live in the app. Point `config('blog-cms.models.user')` at your `User`.
-- **Admin assets** — `resources/views/vendor/blog/layouts/admin.blade.php` (once published) loads its CSS/JS via `@vite(['resources/css/app.css', 'resources/css/admin.css', 'resources/js/app.js'])` plus three CDNs (Bunny Fonts, Jodit editor, Alpine.js). The app must provide those Vite entry points (Tailwind build). Shipping a self-contained compiled admin bundle in the package is planned but not yet done — see `resources/dist/`.
+- **Admin assets** — `resources/views/vendor/blog/layouts/admin.blade.php` (once published) loads its CSS/JS via `@vite(['resources/css/app.css', 'resources/css/admin.css', 'resources/js/app.js'])` plus three CDNs (Bunny Fonts, Jodit editor, Alpine.js). The app must provide those Vite entry points (Tailwind build). A self-contained compiled admin bundle is not shipped yet. (The old `blog-assets` publish tag pointed at a non-existent `resources/dist` and was removed.)
 - **API author** — posts created via the token API are attributed to `config('blog-cms.api.default_author_id')` (env `BLOG_CMS_API_AUTHOR_ID`, default `1`), because the API key authenticates the request, not a person.
 - **Frontend** — the entire public theme, routes, and URL structure (the sitemap/schema helpers plug into whatever URLs you choose).
+
+## Root-level routes registered by the package
+
+If the app has a catch-all route such as `/{slug}` or `/{locale?}/{path}`, it must **exclude** these
+paths, or register them first. The package registers them inside the `web`/`api` middleware groups:
+
+| Path | When | Config |
+|---|---|---|
+| `/robots.txt` | `robots_txt.enabled` (default on); a static `public/robots.txt` wins | `blog-cms.robots_txt` |
+| `/feed` | `rss.enabled` and `rss.route` non-null | `blog-cms.rss.route` |
+| `/search` | `search.route` non-null | `blog-cms.search.route` |
+| `/guest-blog`, `/guest-blog/submit/{token}` | `guest_blogging.enabled` | `blog-cms.guest_blogging.route_prefix` |
+| `/{admin path}/*` (default `/admin`) | always | `blog-cms.admin.path` / env `BLOG_CMS_ADMIN_PATH`; read it with `AdminPath::prefix()` |
+| `/api/*` | always (API-key protected) | (hard-coded prefix) |
+
+Build the exclusion from config, not literals, so a changed admin path or route stays excluded:
+
+```php
+$reserved = array_filter([
+    \BlogCms\Support\AdminPath::prefix(), 'api', 'robots\.txt',
+    config('blog-cms.rss.route'), config('blog-cms.search.route'),
+    config('blog-cms.guest_blogging.enabled') ? config('blog-cms.guest_blogging.route_prefix') : null,
+]);
+Route::get('{path}', PageController::class)
+    ->where('path', '^(?!(?:'.implode('|', $reserved).')(?:/|$)).*$');
+```
+
+If you also hide the admin path, add the new prefix to `robots_txt.disallow`, or leave it out
+entirely so robots.txt doesn't reveal it. That list still defaults to `/admin`.
+
+Post and category URLs follow `blog-cms.blog.url_prefix` (env `BLOG_CMS_URL_PREFIX`, default `''`).
+With `''` they stay at `/{category}/{post}` and the catch-all handles them. With a prefix such as
+`blog`, the app's blog routes and catch-all must sit under `/blog`. `PageUrl` (and so the
+multilingual sitemap, redirects and URL history) already includes the prefix. URLs added by sitemap
+contributors are the app's own and are not prefixed. Build blog URLs there with
+`PageUrl::urlFor($model)` or `PageUrl::blogPrefix()`. `/sitemap.xml` is the app's own route (see
+below).
+
+## Sitemap extension point
+
+`SitemapBuilder::make()` and `::makeMultilingual()` only add blog URLs (categories, posts, pages).
+To add app URLs such as calculators or landing pages, do either of these:
+
+```php
+// config/blog-cms.php: class names, safe with config:cache
+'sitemap' => ['contributors' => [\App\Sitemap\CalculatorUrls::class]],
+
+class CalculatorUrls implements \BlogCms\Contracts\SitemapContributor
+{
+    public function contribute(Sitemap $sitemap, bool $multilingual): ?iterable
+    {
+        return [url('/calculators/abv'), Url::create(url('/calculators/ibu'))->setPriority(0.6)];
+    }
+}
+
+// or at runtime, e.g. in AppServiceProvider::boot()
+SitemapBuilder::extend(fn (Sitemap $sitemap, bool $multilingual) => $sitemap->add(url('/about')));
+```
+
+A contributor may add tags itself and return `null`, or return URL strings or `Url` tags. Invokable
+classes work too.
+
+## Morph map (polymorphic aliases)
+
+By default, polymorphic columns such as `media.model_type` store class names. If your models
+changed namespace (for example `App\Models\BlogPost` → `BlogCms\Models\BlogPost`, or you
+configured a subclass), their media is "lost". Enable stable aliases like this:
+
+```php
+'morph_map' => [
+    'enabled' => true, // env BLOG_CMS_MORPH_MAP
+    'legacy' => ['App\Models\BlogPost' => 'blog_post', 'App\Models\BlogCategory' => 'blog_category'],
+],
+```
+
+```bash
+php artisan blog-cms:morph-map --dry-run   # report the rows to rewrite
+php artisan blog-cms:morph-map             # rewrite them
+php artisan blog-cms:morph-map --revert    # back to the configured class names
+```
+
+The aliases are `blog_post`, `blog_category`, `blog_page` and `blog_author_profile`, and they map
+to the configured `blog-cms.models.*` classes. The command rewrites the package's own `BlogCms\Models\*`
+names, the configured classes and the `legacy` entries in the MediaLibrary table (`model_type`)
+and in `blog_autoseo_map.local_type`. Override the table list with `morph_map.columns`. Existing
+installs that keep the default (`enabled => false`) see no change. **If you enable it, run the
+command in the same deploy**, or the existing media won't be found.
+
+Core code resolves models through `BlogCms\Support\BlogModels` (`post()`, `category()`, `page()`,
+`authorProfile()`, `query('post')`) and therefore through `config('blog-cms.models.*')`. Route-model
+binding in the package's admin and API controllers still type-hints the base classes.
+
+## Tests
+
+```bash
+composer install && vendor/bin/phpunit   # Orchestra Testbench, in-memory SQLite
+```
 
 ## Gotchas
 
 - **`status` is typed differently per model.** `BlogPost::$status` is an **integer** enum (`0`/`1`/`2` via `BlogPost::STATUS_DRAFT`/`STATUS_PUBLISHED`/`STATUS_ARCHIVED`), while `BlogCategory::$status` is a **string** enum (`active`/`inactive`). Use the post constants when querying posts (`where('status', BlogPost::STATUS_PUBLISHED)`, not `where('status', 'published')`).
 - **Categories use `title`, not `name`.** The original `name` column was replaced by a translatable `title` (plus `menu_title`). Read category labels via `$category->title`.
+- **Publish config before the first migrate.** The translatable migrations and the language-settings seed read `blog-cms.locales` / `blog-cms.default_locale`. For a Lithuanian-only site, set `['lt']` / `'lt'` first: content then lands under `lt`, the settings default to `lt` and there is no `/lt/` prefix. Legacy rows whose `locale` isn't configured are wrapped under the default locale.
 - **Pin the right version.** `^1.0` currently resolves to the latest `1.x` tag — make sure that tag actually includes the features you rely on (authors, redirects, canonicals, multilingual, TOC, category hierarchy). When in doubt, check `git tag` / the release notes before upgrading.
 
 ## AutoSEO Integration
