@@ -9,6 +9,8 @@ Extracted so multiple sites (e.g. a brewery blog, a soil-science blog) share one
 - **Models** — `BlogPost`, `BlogCategory`, `BlogPostFaq`, `BlogPostHowToStep`, `BlogPostHook`, `HookTemplate`, `GuestBlogRequest`, `Setting`, `Translation`
 - **Admin back-office** — full CRUD for posts, categories (with parent/child **hierarchy**), FAQs, how-to steps, content hooks, guest requests, translations, settings (routes under `/admin`, name prefix `admin.`)
 - **JSON API** — token-authenticated (`blog.apikey` middleware) endpoints + a single `gateway` action, for headless publishing
+- **MCP server (Claude connector)** — every blog object (posts + FAQ/HowTo/citations/topics/hooks, categories, authors, pages, content blocks, link lists, redirects, translations, images, settings) editable from Claude, signed in with the app's own login through Laravel Passport
+- **Content cleanup** — CDATA wrappers, embedded JSON-LD and duplicate title H1s are stripped from post content on save and render
 - **SEO** — schema.org JSON-LD (`Article` + `FAQPage` + `HowTo` + `UserLikes`), `<x-blog::seo-meta>` head tags (robots/canonical/Open Graph/Twitter), `sitemap` builder, slugs
 - **Search** — cross-content `SearchService` (posts + all related content, categories, tags), public `/search` page + `<x-blog::search-form>` / `<x-blog::top-tags>` components
 - **Headers** — SEO response headers (noindex for `?q=` search, pagination canonical) + baseline security headers (HSTS, X-Frame-Options, nosniff, Referrer-/Permissions-Policy, optional CSP)
@@ -740,6 +742,136 @@ tick). The job route **does** require a running queue worker.
 - **Citations per post** — a post's citations import from its `schema_links`. AutoSEO's **site-level
   citation library** has no CMS counterpart and is not imported.
 - **Change notes skipped** — AutoSEO post change-notes have no CMS counterpart and are ignored.
+
+## MCP server (Claude connector)
+
+Each app that installs the package can expose **its own** blog to Claude as an MCP
+server (built on [`laravel/mcp`](https://github.com/laravel/mcp)). The server name,
+URL, instructions and locales come from that app, so every site shows up in Claude
+as a separate connector, e.g. "Gyva Dirva Blog" at `https://gyvadirva.lt/mcp/blog`.
+
+**Sign-in is Laravel Passport (OAuth 2.1 + PKCE).** Claude finds the server's OAuth
+metadata (`/.well-known/oauth-protected-resource`, `/.well-known/oauth-authorization-server`),
+registers itself as a public client (`POST /oauth/register`), sends the user to
+`/oauth/authorize`, where they **log in with their normal account of this app** and
+approve the connection on a consent screen, and then calls the endpoint with that
+user's Passport token (1 hour, refreshed for 30 days). Every call is checked again:
+the token must carry the `mcp:use` scope and the user must still pass
+`blog-cms.mcp.ability` (when set).
+
+### Enable it in an app
+
+```bash
+# .env
+BLOG_CMS_MCP_ENABLED=true
+# optional: BLOG_CMS_MCP_PATH=mcp/blog  BLOG_CMS_MCP_NAME="Gyva Dirva Blog"  BLOG_CMS_MCP_ABILITY=manage-blog
+```
+
+```php
+// app/Models/User.php — users must be able to hold Passport tokens
+use Laravel\Passport\Contracts\OAuthenticatable;
+use Laravel\Passport\HasApiTokens;
+
+class User extends Authenticatable implements OAuthenticatable
+{
+    use HasApiTokens, HasFactory, Notifiable;
+}
+```
+
+```bash
+php artisan blog-cms:mcp-install          # checks all of the above; offers to publish Passport's
+                                          # migrations + migrate and to generate Passport keys,
+                                          # then prints how to connect this app
+php artisan blog-cms:mcp-install --project   # also adds the server to the app's .mcp.json
+php artisan blog-cms:mcp-install --check     # report only
+```
+
+In production set `PASSPORT_PRIVATE_KEY` / `PASSPORT_PUBLIC_KEY` (or deploy the
+`storage/oauth-*.key` files). The app needs a login route named `login` (Passport
+sends signed-out users there) and must be on https for Claude's OAuth.
+
+### Connect
+
+| Client | How |
+|---|---|
+| Claude Code | `claude mcp add --transport http <name> https://your-app/mcp/blog`, then `/mcp` → Authenticate |
+| Claude app / claude.ai | Settings → Connectors → Add custom connector → `https://your-app/mcp/blog` |
+| Local, no sign-in (shell access) | `claude mcp add <name> -- php /path/to/app/artisan mcp:start blog-cms` |
+
+### Tools
+
+All resources go through the same generic tools, driven by `BlogCms\Mcp\ResourceRegistry`
+(fields, validation, translatable fields, parents, media collections):
+
+| Tool | Does |
+|---|---|
+| `site_info` | site, locales, connected user, every resource + its operations, media collections and counts |
+| `describe_resource` | fields of one resource (type, required, enum, translatable, notes), filters, children |
+| `list_records` | search / filter / sort / paginate (`trashed: with\|only` for soft-deleted ones) |
+| `get_record` | one full record + media + children (a post: faqs, howto_steps, citations, topics, based_on, hooks) |
+| `create_record` / `update_record` | write fields; a post also takes nested `faqs`, `howto_steps`, `citations`, `topics`, `based_on` (replaces that list) |
+| `delete_record` / `restore_record` | trash / permanent delete (`force`) / restore |
+| `reorder_records` | set `sort_order` from an id list (FAQ, steps, links, categories, …) |
+| `upload_media` / `update_media` / `delete_media` | images from a URL (SSRF-guarded, no redirects) or base64; JPEG/PNG/GIF/WebP/AVIF only |
+| `create_upload_link` | signed 30-minute page where the user uploads images from their device (chat attachments, phone photos) into a record's collection |
+| `get_settings` / `update_settings` | site name, homepage meta, social links, locales; secrets are never shown or writable |
+
+Resources: `post`, `category`, `faq`, `howto_step`, `citation`, `topic`, `based_on`,
+`post_hook`, `hook_template`, `author` (can create its user), `page`, `content_block`,
+`link_list`, `link`, `redirect`, `url_history` (read/delete), `guest_request`
+(read, admin notes, delete — approve/reject stays in /admin because it emails the guest),
+`translation`.
+
+Translatable fields take a plain value (written in the call's `locale`, other
+locales untouched) or a `{"lt": "…", "en": "…"}` map. Writes go through Eloquent,
+so slugs, TOC, URL history, redirect cleanup, content-image ingestion and content
+cleanup all run as they do from /admin. Posts are created as drafts and default to
+the connected user as author. Every post field is writable on create and update;
+posts and categories also take `cover_desktop` / `cover_mobile` (image URL or
+base64) inline.
+
+### Config (`blog-cms.mcp`)
+
+`enabled`, `path`, `name`, `instructions` (extra house rules appended to the server
+instructions), `guard` (registered with the `passport` driver unless the app defines
+it), `user_provider`, `ability`, `register_oauth_routes`, `authorization_view` (the
+package's consent screen `blog::mcp.authorize`; skipped when the app sets its own
+`Passport::authorizationView()`), `access_token_ttl_minutes`, `refresh_token_ttl_days`
+(app-wide Passport setting — null to leave Passport's), `rate_limit`, `max_per_page`.
+
+With the connector off, Passport's `/oauth/*` routes are not registered unless the
+app's User model uses Passport's `HasApiTokens` (i.e. the app uses Passport itself).
+
+## Post content cleanup
+
+Content from pipelines (API, AutoSEO, MCP, pasted drafts) sometimes arrives as
+`<![CDATA[<script type="application/ld+json">…</script><h1>Title</h1>…]]>`. Browsers
+read `<![CDATA[` as a bogus comment ending at the first `>`, so the script tag is
+swallowed and **the JSON-LD prints as page text**; the H1 duplicates the theme's.
+
+`BlogCms\Support\PostContentSanitizer` (run by `PostContentSanitizeObserver` on every
+post save, per locale, before the TOC observer) removes the CDATA wrapper and
+`ld+json` blocks, drops the H1 that repeats the title and demotes other H1s to H2.
+Questions from an embedded `FAQPage` become the post's FAQ rows when it has none,
+so `SchemaBuilder` still emits them. `renderedContent()` also cleans at render time,
+so old rows never print junk. Clean stored rows once (keeps `updated_at`):
+
+```bash
+php artisan blog-cms:clean-content --dry-run
+php artisan blog-cms:clean-content
+```
+
+This is **cosmetic cleanup, not an XSS filter** — trusted (admin/API/MCP) content
+keeps its scripts. Untrusted HTML must go through
+`PostContentSanitizer::cleanUntrusted($html, $title)` (the guest-blogging flow does):
+it runs the cleanup *before* the allowlist `HtmlSanitizer`, repeated to a fixpoint,
+so the sanitizer always has the last word and later passes change nothing. Never run
+`clean()` on already-sanitized HTML and store the result. An H1 whose span could end
+inside an attribute value is only renamed to H2, never cut out.
+
+Config: `blog-cms.content.sanitize` (env `BLOG_CMS_SANITIZE_CONTENT`), `blog-cms.content.import_schema_faqs`.
+Themes that print `$post->content` directly (instead of `renderedContent()`) should
+run the command after upgrading.
 
 ## Versioning
 

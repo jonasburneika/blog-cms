@@ -3,6 +3,7 @@
 namespace BlogCms\Models\Concerns;
 
 use BlogCms\Support\LocaleManager;
+use BlogCms\Support\PostContentSanitizer;
 
 /**
  * Read-side accessors for the per-locale table of contents populated by
@@ -25,11 +26,16 @@ trait HasTableOfContents
         $locale ??= LocaleManager::current();
 
         $rendered = ($this->content_rendered ?? [])[$locale] ?? null;
-        if ($rendered !== null && $rendered !== '') {
-            return $rendered;
-        }
+        $html = $rendered !== null && $rendered !== ''
+            ? $rendered
+            : (string) $this->getTranslation('content', $locale, true);
 
-        return (string) $this->getTranslation('content', $locale, true);
+        // Rows saved before content sanitizing existed may still carry a CDATA
+        // wrapper / embedded JSON-LD / duplicate H1 (blog-cms:clean-content
+        // fixes them for good); never print those.
+        return config('blog-cms.content.sanitize', true)
+            ? PostContentSanitizer::clean($html, (string) $this->getTranslation('title', $locale, true))
+            : $html;
     }
 
     /** Whether the TOC should be shown (enabled + at least two entries). */

@@ -386,6 +386,88 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Post content cleanup
+    |--------------------------------------------------------------------------
+    | Content from pipelines (API, AutoSEO, MCP, pasted drafts) sometimes
+    | carries a <![CDATA[ wrapper (which makes browsers print the following
+    | JSON-LD as page text), an embedded <script type="application/ld+json">
+    | duplicating the schema the package builds, or an <h1> repeating the title.
+    | When enabled these are stripped on save and at render time
+    | (BlogPost::renderedContent()). `php artisan blog-cms:clean-content`
+    | cleans rows stored before this existed.
+    |
+    | import_schema_faqs: questions from an embedded FAQPage block become the
+    | post's FAQ rows when it has none, so the FAQ schema is not lost.
+    */
+    'content' => [
+        'sanitize' => (bool) env('BLOG_CMS_SANITIZE_CONTENT', true),
+        'import_schema_faqs' => true,
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | MCP server (Claude connector)
+    |--------------------------------------------------------------------------
+    | Exposes the blog content of THIS app (posts, categories, pages, authors,
+    | FAQ, HowTo steps, citations, topics, media, link lists, redirects, …) as an
+    | MCP server, so Claude can create, read, update and delete it.
+    |
+    | Remote (HTTP) connections sign in with Laravel Passport: Claude registers
+    | itself as an OAuth client, the user logs in with their normal account of
+    | this app and approves the connection on a consent screen, and every MCP
+    | call then carries that user's Passport token. Local connections (stdio,
+    | `php artisan mcp:start blog-cms`) need shell access to the app instead.
+    |
+    | Off by default; `php artisan blog-cms:mcp-install` checks the Passport
+    | setup and prints how to connect.
+    */
+    'mcp' => [
+        'enabled' => (bool) env('BLOG_CMS_MCP_ENABLED', false),
+
+        // HTTP endpoint path: https://your-app.test/{path}
+        'path' => env('BLOG_CMS_MCP_PATH', 'mcp/blog'),
+
+        // Server name shown in Claude. null → "<site name> Blog" (Settings →
+        // General → site name, else config('app.name')).
+        'name' => env('BLOG_CMS_MCP_NAME'),
+
+        // Extra text appended to the server instructions (house style, rules
+        // for this site, …).
+        'instructions' => env('BLOG_CMS_MCP_INSTRUCTIONS'),
+
+        // Auth guard the endpoint uses. The package registers it with the
+        // `passport` driver if the app has not defined it.
+        'guard' => 'blog-mcp',
+        'user_provider' => 'users',
+
+        // Optional Gate ability a user must pass to connect (checked on the
+        // consent screen and on every call). null = any user who can log in —
+        // the same rule as the package's /admin.
+        'ability' => env('BLOG_CMS_MCP_ABILITY'),
+
+        // Register Passport's /oauth routes + the MCP OAuth discovery and
+        // client-registration routes. Turn off if the app registers them itself.
+        'register_oauth_routes' => true,
+
+        // Use the package's consent screen. Turn off if the app sets its own
+        // Passport::authorizationView().
+        'authorization_view' => true,
+
+        // Passport token lifetimes. Passport's defaults are a year, far too long
+        // for a connector; these apply app-wide, so set them to null if the app
+        // configures Passport itself.
+        'access_token_ttl_minutes' => 60,
+        'refresh_token_ttl_days' => 30,
+
+        // Requests per minute per user (null = no limit).
+        'rate_limit' => 120,
+
+        // Largest page a list tool returns.
+        'max_per_page' => 100,
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Simple pages
     |--------------------------------------------------------------------------
     | Standalone content pages (Terms, Privacy, Cookie Policy, …). The app owns

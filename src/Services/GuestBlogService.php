@@ -10,7 +10,7 @@ use BlogCms\Mail\GuestPitchRejectedMail;
 use BlogCms\Models\BlogAuthorProfile;
 use BlogCms\Models\BlogCategory;
 use BlogCms\Models\GuestBlogRequest;
-use BlogCms\Support\HtmlSanitizer;
+use BlogCms\Support\PostContentSanitizer;
 use BlogCms\Support\LocaleManager;
 use Closure;
 use Illuminate\Database\Eloquent\Model;
@@ -87,7 +87,9 @@ class GuestBlogService
             ]);
             $post->user_id = $authorId;
             $post->setTranslation('title', $locale, (string) $request->title);
-            $post->setTranslation('content', $locale, HtmlSanitizer::clean($request->content));
+            // Cosmetic cleanup before the allowlist sanitizer, to a fixpoint, so
+            // the saving observer has nothing left to change on guest HTML.
+            $post->setTranslation('content', $locale, PostContentSanitizer::cleanUntrusted($request->content, (string) $request->title));
             if ($request->excerpt) {
                 $post->setTranslation('excerpt', $locale, (string) $request->excerpt);
             }

@@ -139,6 +139,21 @@ All other fields are sent alongside `action` and `resource` in the same request 
 | `howto_title`      | string  | no       | 255       | HowTo structured data title                      |
 | `howto_description`| string  | no       | unlimited | HowTo structured data description                |
 | `faq_title`        | string  | no       | 255       | FAQ section heading                              |
+| `og_title`         | string  | no       | 255       | Open Graph title (falls back to meta/title)      |
+| `twitter_title`    | string  | no       | 255       | Twitter card title                               |
+| `toc_enabled`      | boolean | no       | -         | Generate a table of contents                     |
+| `user_id`          | integer | no       | -         | Author user id (default on create: `blog-cms.api.default_author_id`) |
+| `reviewed_by`      | integer | no       | -         | Reviewer user id (E-E-A-T)                       |
+| `canonical`        | string  | no       | 50        | Canonical page as `post:ID` / `category:ID` / `page:ID`; `""` = self |
+| `featured_image`   | string  | no       | 2048      | Legacy image URL (used only when the post has no cover image) |
+| `views_count`      | integer | no       | -         | View counter                                     |
+| `likes_count`      | integer | no       | -         | Like counter                                     |
+| `citations`        | array   | no       | -         | `[{name, url, type?, sort_order?}]`              |
+| `topics`           | array   | no       | -         | `[{name, same_as?, type?, sort_order?}]` (tags)  |
+| `based_on`         | array   | no       | -         | `["https://…"]` source URLs                      |
+
+Create and update accept the same fields (REST `POST/PUT /api/posts` and the gateway).
+Translatable texts are written under the request `locale`; other locales are kept.
 
 ### Section Fields (nested array: `sections`)
 
@@ -291,7 +306,7 @@ When `action` or `resource` is missing or invalid:
 When updating a post (`action: update`, `resource: posts`):
 
 - **Post fields**: Only fields present in the request are updated (partial update).
-- **Nested arrays** (`sections`, `faqs`, `howto_steps`):
+- **Nested arrays** (`faqs`, `howto_steps`, `citations`, `topics`, `based_on`):
   - If the key is **present**, all existing records are **replaced** with the provided array.
   - Send `[]` to clear all records for that relation.
   - If the key is **omitted**, existing records are left unchanged.
