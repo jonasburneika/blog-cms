@@ -269,6 +269,21 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Sitemap extension point
+    |--------------------------------------------------------------------------
+    | Classes (resolved from the container) that add app-owned URLs to the
+    | sitemaps built by BlogCms\Support\SitemapBuilder::make() and
+    | ::makeMultilingual(). Each implements BlogCms\Contracts\SitemapContributor
+    | or is invokable as fn (Sitemap $sitemap, bool $multilingual); it may add
+    | tags itself or return an iterable of URL strings / Url tags. Closures can
+    | be registered at runtime with SitemapBuilder::extend() (config:cache safe).
+    */
+    'sitemap' => [
+        'contributors' => [],
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Guest blogging
     |--------------------------------------------------------------------------
     | Two-step public guest blogging: a visitor pitches an article; an editor

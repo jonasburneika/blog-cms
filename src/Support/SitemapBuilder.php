@@ -3,6 +3,7 @@
 namespace BlogCms\Support;
 
 use BlogCms\Support\BlogModels;
+use BlogCms\Contracts\SitemapContributor;
 use BlogCms\Models\BlogCategory;
 use BlogCms\Models\BlogPost;
 use Spatie\Sitemap\Sitemap;
@@ -15,10 +16,61 @@ use Illuminate\Database\Eloquent\Model;
  * Ported from the app's routes/web.php `/sitemap.xml` closure. The app owns
  * URL structure (routes, slugs, prefixes), so it passes in resolvers rather
  * than core hardcoding paths. Home/about/calculator entries are NOT added
- * here — the app appends those itself before/after calling make().
+ * by core: the app adds them through the extension point — classes listed in
+ * config('blog-cms.sitemap.contributors') (see SitemapContributor) and/or
+ * callbacks registered with SitemapBuilder::extend() — which both make() and
+ * makeMultilingual() run after the blog URLs.
  */
 class SitemapBuilder
 {
+    /** @var list<callable(Sitemap, bool): (iterable|null)> */
+    protected static array $extensions = [];
+
+    /**
+     * Register a callback that adds URLs to every built sitemap, e.g. from a
+     * service provider: SitemapBuilder::extend(fn (Sitemap $s) => $s->add(url('/calc'))).
+     * It receives the Sitemap and whether it is the multilingual variant, and may
+     * return an iterable of URL strings / Url tags instead of adding them itself.
+     */
+    public static function extend(callable $callback): void
+    {
+        static::$extensions[] = $callback;
+    }
+
+    /** Forget callbacks registered with extend() (mainly for tests). */
+    public static function flushExtensions(): void
+    {
+        static::$extensions = [];
+    }
+
+    /** Run the configured contributors and registered callbacks. */
+    protected static function applyExtensions(Sitemap $sitemap, bool $multilingual): void
+    {
+        $callbacks = [];
+
+        foreach ((array) config('blog-cms.sitemap.contributors', []) as $contributor) {
+            $instance = is_string($contributor) ? app($contributor) : $contributor;
+
+            $callbacks[] = match (true) {
+                $instance instanceof SitemapContributor => fn (Sitemap $s, bool $m) => $instance->contribute($s, $m),
+                is_callable($instance) => $instance,
+                default => throw new \InvalidArgumentException(
+                    'blog-cms.sitemap.contributors entries must implement '.SitemapContributor::class.' or be invokable.'
+                ),
+            };
+        }
+
+        foreach (array_merge($callbacks, static::$extensions) as $callback) {
+            $result = $callback($sitemap, $multilingual);
+
+            if (is_iterable($result)) {
+                foreach ($result as $url) {
+                    $sitemap->add($url instanceof Url ? $url : Url::create((string) $url));
+                }
+            }
+        }
+    }
+
     /**
      * @param  callable(BlogPost): string  $postUrl
      * @param  callable(BlogCategory): string  $categoryUrl
@@ -54,6 +106,8 @@ class SitemapBuilder
             });
 
         static::addPages($sitemap);
+
+        static::applyExtensions($sitemap, false);
 
         return $sitemap;
     }
@@ -109,6 +163,8 @@ class SitemapBuilder
             ->where('is_indexable', true)
             ->get()
             ->each(fn (Model $page) => static::addLocalized($sitemap, $page, $locales, 0.4, Url::CHANGE_FREQUENCY_YEARLY));
+
+        static::applyExtensions($sitemap, true);
 
         return $sitemap;
     }
