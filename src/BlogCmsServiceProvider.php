@@ -314,10 +314,6 @@ class BlogCmsServiceProvider extends ServiceProvider
             __DIR__.'/../resources/views' => resource_path('views/vendor/blog'),
         ], 'blog-views');
 
-        $this->publishes([
-            __DIR__.'/../resources/dist' => public_path('vendor/blog'),
-        ], 'blog-assets');
-
         // Example 404 into the app's error views (Laravel resolves errors.404
         // from the app namespace, so it must live outside the blog:: namespace).
         $this->publishes([
