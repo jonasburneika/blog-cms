@@ -10,8 +10,14 @@ use Illuminate\Support\Str;
  *
  * Replaces spatie/laravel-sluggable (which doesn't combine cleanly with
  * translatable JSON slugs). Both `title` and `slug` must be listed in the
- * model's `$translatable`. Existing (manually set) locale slugs are never
- * overwritten, so published URLs stay stable.
+ * model's `$translatable`.
+ *
+ * Slugs are generated once per locale (on create, or the first time a locale
+ * gets a title) and are never regenerated afterwards: a title edit keeps the
+ * existing slug, and a slug blanked out on update (e.g. an API/form sending
+ * `slug: null`) is restored from the stored value, so published URLs stay
+ * stable. Only an explicit, non-empty new slug changes the URL (the old one is
+ * then recorded by UrlHistoryRecorder).
  */
 trait HasTranslatableSlug
 {
@@ -25,20 +31,51 @@ trait HasTranslatableSlug
     public function generateTranslatableSlugs(): void
     {
         $source = $this->slugSourceField();
+        $stored = $this->storedSlugs();
+
+        // Keep every slug the row already had: an update that blanks a locale's
+        // slug must not drop or regenerate it (this covers disabled locales too).
+        foreach ($stored as $locale => $slug) {
+            if (! $this->getTranslation('slug', $locale, false)) {
+                $this->setTranslation('slug', $locale, $slug);
+            }
+        }
 
         foreach (LocaleManager::all() as $locale) {
+            // Respect a slug that already exists or that the editor set.
+            if ($this->getTranslation('slug', $locale, false)) {
+                continue;
+            }
+
             $title = $this->getTranslation($source, $locale, false);
             if (! $title) {
                 continue;
             }
 
-            // Respect a slug the editor set explicitly for this locale.
-            if ($this->getTranslation('slug', $locale, false)) {
-                continue;
-            }
-
             $this->setTranslation('slug', $locale, $this->uniqueSlug(Str::slug($title), $locale));
         }
+    }
+
+    /**
+     * Non-empty slugs as persisted in the database (empty for a new model).
+     *
+     * @return array<string, string>
+     */
+    protected function storedSlugs(): array
+    {
+        if (! $this->exists) {
+            return [];
+        }
+
+        $raw = $this->getRawOriginal('slug');
+        $decoded = is_string($raw) ? json_decode($raw, true) : (is_array($raw) ? $raw : null);
+
+        if (! is_array($decoded)) {
+            // A pre-translatable scalar slug: treat it as the default locale's.
+            return is_string($raw) && $raw !== '' ? [LocaleManager::default() => $raw] : [];
+        }
+
+        return array_filter($decoded, fn ($slug) => is_string($slug) && $slug !== '');
     }
 
     /**
