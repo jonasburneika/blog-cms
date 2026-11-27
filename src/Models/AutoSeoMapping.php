@@ -59,7 +59,7 @@ class AutoSeoMapping extends Model
         return static::updateOrCreate(
             ['remote_type' => $remoteType, 'remote_id' => $remoteId],
             [
-                'local_type' => get_class($local),
+                'local_type' => $local->getMorphClass(),
                 'local_id' => $local->getKey(),
                 'payload_hash' => $payloadHash,
                 'synced_at' => now(),

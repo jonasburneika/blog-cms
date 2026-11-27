@@ -2,6 +2,7 @@
 
 namespace BlogCms\Http\Controllers\Api;
 
+use BlogCms\Support\BlogModels;
 use BlogCms\Http\Controllers\Api\Concerns\HandlesApiLocale;
 use BlogCms\Http\Controllers\Api\Concerns\WritesPosts;
 use BlogCms\Http\Controllers\Controller;
@@ -60,7 +61,7 @@ class GatewayController extends Controller
     {
         $locale = $this->apiLocale($request);
 
-        $data = BlogCategory::orderBy('sort_order')->get()
+        $data = BlogModels::category()::orderBy('sort_order')->get()
             ->map(fn ($c) => $this->presentInLocale($c, $locale));
 
         return response()->json(['data' => $data]);
@@ -81,14 +82,14 @@ class GatewayController extends Controller
             'sort_order' => 'nullable|integer',
         ]);
 
-        $category = BlogCategory::create($validated);
+        $category = BlogModels::category()::create($validated);
 
         return response()->json(['data' => $this->presentInLocale($category, $locale)], 201);
     }
 
     private function categoryUpdate(Request $request)
     {
-        $category = BlogCategory::findOrFail($request->input('category_id'));
+        $category = BlogModels::category()::findOrFail($request->input('category_id'));
 
         $locale = $this->apiLocale($request);
         app()->setLocale($locale); // merge only the requested locale
@@ -127,7 +128,7 @@ class GatewayController extends Controller
     {
         $locale = $this->apiLocale($request);
 
-        $posts = BlogPost::with(['category:id,title,slug', 'faqs', 'howToSteps'])
+        $posts = BlogModels::post()::with(['category:id,title,slug', 'faqs', 'howToSteps'])
             ->when($request->status, fn ($q, $status) => $q->where('status', $status))
             ->when($request->category_id, fn ($q, $id) => $q->where('blog_category_id', $id))
             ->when($request->category, function ($q, $category) use ($locale) {
@@ -276,7 +277,7 @@ class GatewayController extends Controller
             'sort_order' => 'nullable|integer',
         ]);
 
-        $post = BlogPost::findOrFail($validated['post_id']);
+        $post = BlogModels::post()::findOrFail($validated['post_id']);
         $faq = $post->faqs()->create($validated);
 
         return response()->json(['data' => $faq], 201);
@@ -339,7 +340,7 @@ class GatewayController extends Controller
             'sort_order' => 'nullable|integer',
         ]);
 
-        $post = BlogPost::findOrFail($validated['post_id']);
+        $post = BlogModels::post()::findOrFail($validated['post_id']);
         $step = $post->howToSteps()->create($validated);
 
         return response()->json(['data' => $step], 201);
@@ -401,7 +402,7 @@ class GatewayController extends Controller
 
     private function findPost(Request $request): BlogPost
     {
-        return BlogPost::findOrFail($request->input('post_id') ?? $request->input('id'));
+        return BlogModels::post()::findOrFail($request->input('post_id') ?? $request->input('id'));
     }
 
     private function resolveCategory(Request $request, string $locale): void

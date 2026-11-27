@@ -165,7 +165,7 @@ class PostImporter
 
                     AutoSeoMapping::query()
                         ->where('remote_type', AutoSeoMapping::TYPE_POST)
-                        ->where('local_type', get_class($post))
+                        ->where('local_type', $post->getMorphClass())
                         ->where('local_id', $post->getKey())
                         ->whereNotIn('remote_id', $variantIds)
                         ->delete();

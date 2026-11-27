@@ -21,6 +21,6 @@ class BlogPostBasedOn extends Model
 
     public function blogPost(): BelongsTo
     {
-        return $this->belongsTo(BlogPost::class);
+        return $this->belongsTo(\BlogCms\Support\BlogModels::post(), 'blog_post_id');
     }
 }

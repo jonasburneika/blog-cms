@@ -2,6 +2,7 @@
 
 namespace BlogCms\Http\Controllers\Admin;
 
+use BlogCms\Support\BlogModels;
 use BlogCms\Http\Controllers\Controller;
 use BlogCms\Models\BlogCategory;
 use BlogCms\Models\BlogPost;
@@ -14,12 +15,12 @@ class DashboardController extends Controller
     {
         $user = $request->user();
 
-        $totalPosts = BlogPost::count();
-        $publishedPosts = BlogPost::where('status', BlogPost::STATUS_PUBLISHED)->count();
-        $totalCategories = BlogCategory::count();
+        $totalPosts = BlogModels::post()::count();
+        $publishedPosts = BlogModels::post()::where('status', BlogPost::STATUS_PUBLISHED)->count();
+        $totalCategories = BlogModels::category()::count();
         $pendingRequests = GuestBlogRequest::where('status', 'pending')->count();
 
-        $recentPosts = BlogPost::with('category')->latest()->take(5)->get();
+        $recentPosts = BlogModels::post()::with('category')->latest()->take(5)->get();
         $recentGuestRequests = GuestBlogRequest::latest()->take(5)->get();
 
         return view('blog::admin.dashboard', compact(

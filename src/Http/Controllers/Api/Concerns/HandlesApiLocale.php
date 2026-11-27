@@ -2,6 +2,7 @@
 
 namespace BlogCms\Http\Controllers\Api\Concerns;
 
+use BlogCms\Support\BlogModels;
 use BlogCms\Models\BlogCategory;
 use BlogCms\Support\LocaleManager;
 use BlogCms\Support\PageUrl;
@@ -63,7 +64,7 @@ trait HandlesApiLocale
     {
         $default = LocaleManager::default();
 
-        return BlogCategory::query()
+        return BlogModels::category()::query()
             ->where("slug->{$locale}", $value)
             ->orWhere("title->{$locale}", $value)
             ->orWhere("slug->{$default}", $value)

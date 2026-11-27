@@ -2,6 +2,7 @@
 
 namespace BlogCms\Http\Controllers\Api;
 
+use BlogCms\Support\BlogModels;
 use BlogCms\Http\Controllers\Api\Concerns\HandlesApiLocale;
 use BlogCms\Http\Controllers\Controller;
 use BlogCms\Models\BlogCategory;
@@ -16,7 +17,7 @@ class BlogCategoryController extends Controller
     {
         $locale = $this->apiLocale($request);
 
-        $categories = BlogCategory::orderBy('sort_order')->get()
+        $categories = BlogModels::category()::orderBy('sort_order')->get()
             ->map(fn ($c) => $this->presentInLocale($c, $locale));
 
         return response()->json(['data' => $categories]);
@@ -38,7 +39,7 @@ class BlogCategoryController extends Controller
             'sort_order' => 'nullable|integer',
         ]);
 
-        $category = BlogCategory::create($validated);
+        $category = BlogModels::category()::create($validated);
 
         return response()->json(['data' => $this->presentInLocale($category, $locale)], 201);
     }

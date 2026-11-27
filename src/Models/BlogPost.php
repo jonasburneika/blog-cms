@@ -5,6 +5,7 @@ namespace BlogCms\Models;
 use BlogCms\Models\Concerns\HasCanonicalPage;
 use BlogCms\Models\Concerns\HasTableOfContents;
 use BlogCms\Models\Concerns\HasTranslatableSlug;
+use BlogCms\Support\BlogModels;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -95,7 +96,7 @@ class BlogPost extends Model implements HasMedia
 
     public function category(): BelongsTo
     {
-        return $this->belongsTo(BlogCategory::class, 'blog_category_id');
+        return $this->belongsTo(BlogModels::category(), 'blog_category_id');
     }
 
     public function author(): BelongsTo
@@ -106,7 +107,7 @@ class BlogPost extends Model implements HasMedia
     /** The author's public profile (bio, avatar, socials), if one exists. */
     public function authorProfile(): HasOne
     {
-        return $this->hasOne(BlogAuthorProfile::class, 'user_id', 'user_id');
+        return $this->hasOne(BlogModels::authorProfile(), 'user_id', 'user_id');
     }
 
     /** The editorial reviewer (a user), when the post was vetted before publishing. */
@@ -118,37 +119,37 @@ class BlogPost extends Model implements HasMedia
     /** The reviewer's public author profile → schema.org Article.reviewedBy. */
     public function reviewerProfile(): HasOne
     {
-        return $this->hasOne(BlogAuthorProfile::class, 'user_id', 'reviewed_by');
+        return $this->hasOne(BlogModels::authorProfile(), 'user_id', 'reviewed_by');
     }
 
     public function faqs(): HasMany
     {
-        return $this->hasMany(BlogPostFaq::class)->orderBy('sort_order');
+        return $this->hasMany(BlogPostFaq::class, 'blog_post_id')->orderBy('sort_order');
     }
 
     public function howToSteps(): HasMany
     {
-        return $this->hasMany(BlogPostHowToStep::class)->orderBy('sort_order');
+        return $this->hasMany(BlogPostHowToStep::class, 'blog_post_id')->orderBy('sort_order');
     }
 
     public function citations(): HasMany
     {
-        return $this->hasMany(BlogPostCitation::class)->orderBy('sort_order');
+        return $this->hasMany(BlogPostCitation::class, 'blog_post_id')->orderBy('sort_order');
     }
 
     public function topics(): HasMany
     {
-        return $this->hasMany(BlogPostTopic::class)->orderBy('sort_order');
+        return $this->hasMany(BlogPostTopic::class, 'blog_post_id')->orderBy('sort_order');
     }
 
     public function basedOn(): HasMany
     {
-        return $this->hasMany(BlogPostBasedOn::class)->orderBy('sort_order');
+        return $this->hasMany(BlogPostBasedOn::class, 'blog_post_id')->orderBy('sort_order');
     }
 
     public function hooks(): HasMany
     {
-        return $this->hasMany(BlogPostHook::class)->orderBy('position')->orderBy('sort_order');
+        return $this->hasMany(BlogPostHook::class, 'blog_post_id')->orderBy('position')->orderBy('sort_order');
     }
 
     public function registerMediaCollections(): void

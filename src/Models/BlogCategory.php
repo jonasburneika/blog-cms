@@ -4,6 +4,7 @@ namespace BlogCms\Models;
 
 use BlogCms\Models\Concerns\HasCanonicalPage;
 use BlogCms\Models\Concerns\HasTranslatableSlug;
+use BlogCms\Support\BlogModels;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
@@ -56,7 +57,7 @@ class BlogCategory extends Model implements HasMedia
 
     public function posts(): HasMany
     {
-        return $this->hasMany(BlogPost::class);
+        return $this->hasMany(BlogModels::post(), 'blog_category_id');
     }
 
     /** The parent category, or null when this is a root (top-level) category. */

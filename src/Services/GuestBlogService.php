@@ -2,6 +2,7 @@
 
 namespace BlogCms\Services;
 
+use BlogCms\Support\BlogModels;
 use BlogCms\Events\GuestPostApproved;
 use BlogCms\Events\GuestPostRejected;
 use BlogCms\Events\GuestPostSubmitted;
@@ -188,7 +189,7 @@ class GuestBlogService
         $preference = trim((string) $request->category_preference);
         if ($preference !== '') {
             $locale = LocaleManager::default();
-            $category = BlogCategory::query()
+            $category = BlogModels::category()::query()
                 ->where("title->{$locale}", $preference)
                 ->orWhere("slug->{$locale}", Str::slug($preference))
                 ->first();
@@ -201,7 +202,7 @@ class GuestBlogService
             return (int) $id;
         }
 
-        return optional(BlogCategory::orderBy('sort_order')->first())->id;
+        return optional(BlogModels::category()::orderBy('sort_order')->first())->id;
     }
 
     protected function uniqueAuthorSlug(string $base): string

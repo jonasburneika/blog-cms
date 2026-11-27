@@ -28,6 +28,33 @@ return [
         'post'     => \BlogCms\Models\BlogPost::class,
         'category' => \BlogCms\Models\BlogCategory::class,
         'page'     => \BlogCms\Models\BlogPage::class,
+        'author_profile' => \BlogCms\Models\BlogAuthorProfile::class,
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Morph map (polymorphic aliases)
+    |--------------------------------------------------------------------------
+    | When enabled, the package registers Relation::morphMap() aliases for its
+    | models (blog_post, blog_category, blog_page, blog_author_profile → the
+    | classes above), so media.model_type & co. store a stable alias instead of
+    | a namespace. Existing rows still hold class names: after enabling, run
+    | `php artisan blog-cms:morph-map` (see --dry-run / --revert) to rewrite
+    | them. Off by default so existing installs keep working untouched.
+    |
+    | `legacy` lists old class names from before the package (or from a
+    | renamed model) to rewrite as well: 'App\Models\BlogPost' => 'blog_post'.
+    | The package's own BlogCms\Models\* names and the configured classes are
+    | always included. `columns` (table => type column) defaults to the
+    | MediaLibrary table's model_type and blog_autoseo_map.local_type.
+    */
+    'morph_map' => [
+        'enabled' => (bool) env('BLOG_CMS_MORPH_MAP', false),
+        'legacy' => [
+            // 'App\Models\BlogPost' => 'blog_post',
+            // 'App\Models\BlogCategory' => 'blog_category',
+        ],
+        'columns' => [],
     ],
 
     /*

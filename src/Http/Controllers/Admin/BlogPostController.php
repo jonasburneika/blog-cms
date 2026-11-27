@@ -2,6 +2,7 @@
 
 namespace BlogCms\Http\Controllers\Admin;
 
+use BlogCms\Support\BlogModels;
 use BlogCms\Http\Controllers\Admin\Concerns\EditsTranslations;
 use BlogCms\Http\Controllers\Controller;
 use BlogCms\Models\BlogAuthorProfile;
@@ -19,7 +20,7 @@ class BlogPostController extends Controller
 
     public function index(Request $request)
     {
-        $posts = BlogPost::with(['category', 'author'])
+        $posts = BlogModels::post()::with(['category', 'author'])
             ->when($request->search, function ($query, $search) {
                 $query->where('title', 'like', "%{$search}%");
             })
@@ -33,14 +34,14 @@ class BlogPostController extends Controller
             ->paginate(15)
             ->withQueryString();
 
-        $categories = BlogCategory::orderBy('title')->get();
+        $categories = BlogModels::category()::orderBy('title')->get();
 
         return view('blog::admin.posts.index', compact('posts', 'categories'));
     }
 
     public function create(Request $request)
     {
-        $categories = BlogCategory::orderBy('title')->get();
+        $categories = BlogModels::category()::orderBy('title')->get();
 
         return view('blog::admin.posts.create', [
             'categories' => $categories,
@@ -132,7 +133,7 @@ class BlogPostController extends Controller
 
     public function edit(Request $request, BlogPost $post)
     {
-        $categories = BlogCategory::orderBy('title')->get();
+        $categories = BlogModels::category()::orderBy('title')->get();
 
         return view('blog::admin.posts.edit', [
             'post' => $post,

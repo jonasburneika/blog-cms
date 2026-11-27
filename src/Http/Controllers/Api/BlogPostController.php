@@ -2,6 +2,7 @@
 
 namespace BlogCms\Http\Controllers\Api;
 
+use BlogCms\Support\BlogModels;
 use BlogCms\Http\Controllers\Api\Concerns\HandlesApiLocale;
 use BlogCms\Http\Controllers\Api\Concerns\WritesPosts;
 use BlogCms\Http\Controllers\Controller;
@@ -17,7 +18,7 @@ class BlogPostController extends Controller
     {
         $locale = $this->apiLocale($request);
 
-        $posts = BlogPost::with(['category:id,title,slug', 'faqs', 'howToSteps'])
+        $posts = BlogModels::post()::with(['category:id,title,slug', 'faqs', 'howToSteps'])
             ->when($request->status, fn ($q, $status) => $q->where('status', $status))
             ->when($request->category_id, fn ($q, $id) => $q->where('blog_category_id', $id))
             ->when($request->category, function ($q, $category) use ($locale) {

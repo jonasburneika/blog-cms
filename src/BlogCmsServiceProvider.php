@@ -18,6 +18,7 @@ use BlogCms\Mcp\RecordService;
 use BlogCms\Mcp\ResourceRegistry;
 use BlogCms\Mcp\Servers\BlogServer;
 use BlogCms\Services\UrlHistoryRecorder;
+use BlogCms\Support\BlogModels;
 use BlogCms\Support\LocaleManager;
 use BlogCms\Support\PageUrl;
 use BlogCms\Translation\DatabaseLoader;
@@ -91,6 +92,12 @@ class BlogCmsServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        // Polymorphic aliases (blog_post, blog_category, …) — opt-in, see config.
+        BlogModels::registerMorphMap();
+        if ($this->app->runningInConsole()) {
+            $this->commands([\BlogCms\Console\MorphMapCommand::class]);
+        }
+
         $this->loadMigrationsFrom(__DIR__.'/../database/migrations');
         $this->loadViewsFrom(__DIR__.'/../resources/views', 'blog');
         $this->loadTranslationsFrom(__DIR__.'/../lang', 'blog');
@@ -239,9 +246,9 @@ class BlogCmsServiceProvider extends ServiceProvider
     /** Drop redirects that point at (or come from) a deleted page. */
     protected function registerModelObservers(): void
     {
-        $postClass = config('blog-cms.models.post');
-        $categoryClass = config('blog-cms.models.category');
-        $pageClass = config('blog-cms.models.page');
+        $postClass = BlogModels::post();
+        $categoryClass = BlogModels::category();
+        $pageClass = BlogModels::page();
 
         $postClass::deleted(function (Model $post) {
             BlogRedirect::purgeReferences(PageUrl::TYPE_POST, $post->getKey());

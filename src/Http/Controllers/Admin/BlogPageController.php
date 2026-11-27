@@ -2,6 +2,7 @@
 
 namespace BlogCms\Http\Controllers\Admin;
 
+use BlogCms\Support\BlogModels;
 use BlogCms\Http\Controllers\Admin\Concerns\EditsTranslations;
 use BlogCms\Http\Controllers\Controller;
 use BlogCms\Models\BlogPage;
@@ -14,7 +15,7 @@ class BlogPageController extends Controller
 
     public function index()
     {
-        $pages = BlogPage::ordered()->get();
+        $pages = BlogModels::page()::ordered()->get();
 
         return view('blog::admin.pages.index', compact('pages'));
     }

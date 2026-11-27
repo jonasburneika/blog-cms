@@ -2,6 +2,7 @@
 
 namespace BlogCms\Support;
 
+use BlogCms\Support\BlogModels;
 use BlogCms\Models\BlogCategory;
 use BlogCms\Models\BlogPost;
 use Spatie\Sitemap\Sitemap;
@@ -26,7 +27,7 @@ class SitemapBuilder
     {
         $sitemap = Sitemap::create();
 
-        BlogCategory::query()
+        BlogModels::category()::query()
             ->where('status', 'active')
             ->hasReadablePosts()
             ->get()
@@ -37,7 +38,7 @@ class SitemapBuilder
                     ->setPriority(0.8));
             });
 
-        BlogPost::query()
+        BlogModels::post()::query()
             ->with('category')
             ->readable()
             ->get()
@@ -86,13 +87,13 @@ class SitemapBuilder
         $sitemap = Sitemap::create();
         $locales = LocaleManager::all();
 
-        BlogCategory::query()
+        BlogModels::category()::query()
             ->where('status', 'active')
             ->hasReadablePosts()
             ->get()
             ->each(fn (BlogCategory $category) => static::addLocalized($sitemap, $category, $locales, 0.8, Url::CHANGE_FREQUENCY_WEEKLY));
 
-        BlogPost::query()
+        BlogModels::post()::query()
             ->with('category')
             ->readable()
             ->get()

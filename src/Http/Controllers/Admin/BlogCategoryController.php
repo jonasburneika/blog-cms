@@ -2,6 +2,7 @@
 
 namespace BlogCms\Http\Controllers\Admin;
 
+use BlogCms\Support\BlogModels;
 use BlogCms\Http\Controllers\Admin\Concerns\EditsTranslations;
 use BlogCms\Http\Controllers\Controller;
 use BlogCms\Models\BlogCategory;
@@ -16,7 +17,7 @@ class BlogCategoryController extends Controller
 
     public function index(Request $request)
     {
-        $categories = BlogCategory::withCount('posts')
+        $categories = BlogModels::category()::withCount('posts')
             ->when($request->search, function ($query, $search) {
                 $query->where('title', 'like', "%{$search}%");
             })
@@ -45,7 +46,7 @@ class BlogCategoryController extends Controller
     {
         return view('blog::admin.categories.create', [
             'locale' => $this->editingLocale($request),
-            'parentOptions' => BlogCategory::parentOptionsFor(),
+            'parentOptions' => BlogModels::category()::parentOptionsFor(),
         ]);
     }
 
@@ -96,7 +97,7 @@ class BlogCategoryController extends Controller
         return view('blog::admin.categories.edit', [
             'category' => $category,
             'locale' => $this->editingLocale($request),
-            'parentOptions' => BlogCategory::parentOptionsFor($category),
+            'parentOptions' => BlogModels::category()::parentOptionsFor($category),
         ]);
     }
 
